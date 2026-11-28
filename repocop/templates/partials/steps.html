@@ -1,0 +1,21 @@
+{# A requirement's steps, the newest first, swapped in place as they change: `key` names the list (see navigation.SessionList) and `steps` holds them. On a requirement's page, its `p:` list also shows the requests `standings` holds for its sessions, `shown`, first, and `asking_shows`, the digest of what asking them shows. #}
+<div class="steps" id="{{ key | sessions_id }}"{% if oob %} hx-swap-oob="true"{% endif %}{% if asking_shows %} data-asking-shows="{{ asking_shows }}"{% endif %}>
+<input type="hidden" name="shown" value="{{ key }}">
+{%- set on_page = key.startswith("p:") %}
+{%- set asked = namespace(requests=[]) %}
+{%- if on_page and standings %}{% for session in shown %}{% set standing = standings.get(session.id) %}
+{%- if standing and standing.waiting %}{% set asked.requests = asked.requests + [("waiting", standing.waiting, false)] %}
+{%- elif standing and standing.delivered and not standing.started %}{% set asked.requests = asked.requests + [("delivered", standing.delivered, standing.late)] %}{% endif %}
+{%- endfor %}{% endif %}
+{%- set requests = asked.requests %}
+{% if requests or steps %}
+<ol class="step-list">
+  {% for kind, request, late in requests %}<li class="step"><code>{{ request.workflow }}</code> <span class="step-at">{{ request.at | ago }}</span> {% if kind == "waiting" %}<span class="status status-asked">Asked</span> <span class="step-note">it gets it when its turn ends</span>{% elif late %}<span class="status status-not-started">Not started</span> <span class="step-note">handed over, but its session hasn't started it</span>{% else %}<span class="status status-handed-over">Handed over</span>{% endif %}</li>
+  {% endfor %}
+  {% for step in steps %}<li class="step">{% if step.workflow %}<code>{{ step.workflow }}</code>{% else %}<span class="step-note">no workflow yet</span>{% endif %} <span class="step-at">{{ step.at | ago }}</span>{% if step.state %} <span class="status status-{{ step.state.slug }}">{{ step.state }}</span>{% endif %}</li>
+  {% endfor %}
+</ol>
+{% elif on_page %}
+<p class="hint">No workflow has run on it yet. Steps show here once a session starts one on it.</p>
+{% endif %}
+</div>

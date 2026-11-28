@@ -119,7 +119,7 @@ def test_a_saved_review_shows_its_verdict_and_its_text_escaped(
     save_review(checkout, "no", 2, "## Summary\nNo: <b>two</b> questions block it.\n")
     assert card_status(client) == "not-ready: Not ready · 2 questions"
     section = review_section(client)
-    assert "says <code>no</code> with 2 blocking questions" in section
+    assert 'status-not-ready">Not ready · 2 questions</span>' in section
     assert "No: &lt;b&gt;two&lt;/b&gt; questions block it." in section
 
 
@@ -129,7 +129,7 @@ def test_a_requirement_edited_since_its_review_says_so_until_it_is_reviewed_agai
     save_review(checkout, "no", 1, "Answer the question.\n")
     (checkout / REQUIREMENT).write_text("Import in bulk, from CSV.\n")  # answered, uncommitted
     assert card_status(client) == "changed-since-review: Changed since review"
-    assert "of an earlier text of the file" in review_section(client)
+    assert 'status-changed-since-review">Changed since review</span>' in review_section(client)
     save_review(checkout, "yes", 0, "Ready.\n")
     assert card_status(client) == "ready: Ready"
 

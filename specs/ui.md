@@ -16,7 +16,7 @@ RepoCop's pages are for an operator watching many repositories and sessions at o
 ## Staying current
 
 - **What the shell shows costs each page little**, whatever the number of repositories and sessions, since it is on every page and refreshes every 2 s: it reads the database and the session logs as files, and once each repository's log folder is known, starts no process. Starting one per repository on each page or refresh is what breaks it.
-- **Session lists refresh on their own.** Every session list a page shows, the sidebar's included, refreshes every 2 s while the page is visible, its tab the one showing and its window not minimised, and once as soon as it is visible again, so a page in the background asks for nothing. A refresh changes nothing, makes no git call and doesn't read GitHub, so the rest of a page, such as a board's stages, is as of its load.
+- **Session lists refresh on their own.** Every session list a page shows, the sidebar's and a requirement's steps included, refreshes every 2 s while the page is visible, its tab the one showing and its window not minimised, and once as soon as it is visible again, so a page in the background asks for nothing. A refresh changes nothing, makes no git call and doesn't read GitHub, so the rest of a page, such as a board's stages, is as of its load.
 - **A template sync's page** doesn't refresh itself, as a sync is done within the request that applies it ([template-sync.md › A sync's page](template-sync.md#a-syncs-page)).
 
 ## Editor links

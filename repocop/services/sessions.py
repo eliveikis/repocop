@@ -15,7 +15,8 @@ since it can end without a word, in `/proc`, so elsewhere a session that stopped
 told.
 
 A requirement's runs come from the repository's history of workflow runs and from every session
-log, each read whole the first time and then only as far as it was appended to. Any local process
+log, each read whole the first time and then only as far as it was appended to, and its steps are
+those runs with the state of each session still on one. Any local process
 can write a log or the history, so its path must stay in the folder, it is read only as a regular
 file, never through a link and without waiting on a pipe, and what it says is shown escaped.
 """
@@ -68,7 +69,7 @@ _RUNS_GUARD = threading.Lock()
 class State(StrEnum):
     WORKING = "Working"
     NEEDS_INPUT = "Needs input"
-    COMPLETED = "Completed"
+    COMPLETED = "Your turn"  # it has completed its turn and waits for the developer
     STOPPED = "Stopped mid-turn"
     CLOSED = "Closed"
 
@@ -123,6 +124,16 @@ class Run:
     workflow: str
     argument: str  # the first line of its argument, "" when it had none
     branch: str | None  # the branch it started on
+
+
+@dataclass(frozen=True)
+class Step:
+    """A workflow run on a requirement, or a session on it that has started no workflow for it,
+    with the state of the session still on it while that state is worth showing."""
+
+    at: datetime  # when the workflow started, or, for a session alone, when it went into its state
+    workflow: str | None  # None for a session that has started no workflow for the requirement
+    state: State | None  # None once its session has moved on, closed, or is asleep or ended
 
 
 @dataclass(frozen=True)
@@ -250,8 +261,44 @@ def runs(repository: Repository, settings: Settings, name: str) -> list[Run]:
     history did, each once. A run is on the requirement its argument's path names, or else on the
     requirement of the first branch its session was on from its start that belongs to one, as
     far as its session's log, while it is there, or else the history tells."""
-    picked = [run for run, was_for in _every_run(repository, settings) if was_for == name]
-    return sorted(picked, key=lambda run: run.at, reverse=True)
+    return runs_by_requirement(repository, settings).get(name, [])
+
+
+def runs_by_requirement(repository: Repository, settings: Settings) -> dict[str, list[Run]]:
+    """The workflows run on each requirement, by its name, the newest first, as `runs` tells
+    them: the history and the logs read once for every requirement."""
+    found: dict[str, list[Run]] = {}
+    for run, was_for in _every_run(repository, settings):
+        if was_for:
+            found.setdefault(was_for, []).append(run)
+    return {
+        name: sorted(picked, key=lambda run: run.at, reverse=True) for name, picked in found.items()
+    }
+
+
+def steps(
+    ran: Iterable[Run], on_it: Iterable[Session], *, latest: int | None = None
+) -> tuple[Step, ...]:
+    """A requirement's steps, the newest first: of `ran`, its runs given newest first, the
+    `latest` (all of them with None) and each that a session of `on_it`, those working on it, is
+    still on, with that session's state; and each session of `on_it` that is on none of them, as
+    one that has started no workflow for it is. A session's state shows only while it is
+    working, needs input, has stopped mid-turn, or has completed its turn and its process may
+    still run: not once it has closed, or is asleep or ended."""
+    still: dict[tuple[str, datetime | None], Session] = {}
+    for session in on_it:
+        asleep = session.state is State.COMPLETED and session.running is False
+        if session.state is not State.CLOSED and not asleep:
+            still[session.id, session.workflow_at if session.workflow else None] = session
+    found = []
+    for index, run in enumerate(ran):
+        on = still.pop((run.session, run.at), None)
+        if on or latest is None or index < latest:
+            found.append(Step(run.at, run.workflow, on.state if on else None))
+    for session in still.values():
+        at = (session.workflow_at if session.workflow else None) or session.since
+        found.append(Step(at, session.workflow, session.state))
+    return tuple(sorted(found, key=lambda step: step.at, reverse=True))
 
 
 def last_started(repository: Repository, settings: Settings, workflow: str) -> dict[str, datetime]:

@@ -5,7 +5,7 @@ Branches are read with a fixed number of git calls, whatever their number: one l
 branch's tip, local and on `origin` as last fetched, one walk of the commits the default branch
 lacks, and one of those `origin` lacks. Open pull requests are read apart from the rest of the
 board, one read per repository, side by side and each within PULL_REQUEST_TIMEOUT_S, so the rest
-never waits for GitHub. A card's readiness costs no git call. Nothing here fetches, or
+never waits for GitHub. A card's readiness and its steps cost no git call. Nothing here fetches, or
 writes on disk or on GitHub.
 """
 
@@ -31,9 +31,10 @@ from repocop.services import (
 )
 from repocop.services.repositories import Repository
 from repocop.services.requirement_reviews import Readiness
-from repocop.services.sessions import Session
+from repocop.services.sessions import Run, Session, Step
 
 DELIVERED_SHOWN = timedelta(days=7)  # how long a delivered change stays on the board
+CARD_STEPS = 3  # how many of its requirement's latest steps a card shows
 PULL_REQUEST_TIMEOUT_S = 15.0  # how long the board waits for GitHub, for each repository
 PULL_REQUEST_READS_AT_ONCE = 8  # how many repositories' pull requests are read side by side
 LOCAL_PREFIX = "refs/heads/"
@@ -70,6 +71,7 @@ class Card:
     branches: tuple[Branch, ...] = ()
     waits_on: tuple[tuple[str, str | None], ...] = ()  # undelivered needs: name, page file
     sessions: tuple[Session, ...] = ()  # those working on it, the latest first
+    steps: tuple[Step, ...] = ()  # what it shows of its requirement's steps, the newest first
     delivered_at: datetime | None = None
     held_up: bool = False  # a dependency problem keeps it from being ordered
     readiness: Readiness | None = None  # to do or in progress: whether reviews find it ready
@@ -161,6 +163,15 @@ def read(
     return Board(tuple(cards), tuple(notes), with_pull_requests, others, problems)
 
 
+def card_steps(
+    ran: Iterable[Run], on_it: Iterable[Session], *, delivered: bool
+) -> tuple[Step, ...]:
+    """The steps a card shows of its requirement's runs `ran`, the newest first, and of `on_it`,
+    the sessions working on it: its latest CARD_STEPS and each a session is still on, or, for a
+    delivered one, only those a session is still on."""
+    return sessions.steps(ran, on_it, latest=0 if delivered else CARD_STEPS)
+
+
 def belongs(branch: str, names: Iterable[str]) -> bool:
     """Whether `branch` belongs to a requirement called any of `names`: it is that name, alone or
     after its last `/` (`.claude/rules/specs.md`)."""
@@ -217,6 +228,7 @@ def _cards(
     # a file archived in the checkout and on origin is one delivered change, not two
     ordered = backlog.order(pending, sorted({*archived_here, *archived_there}))
 
+    ran = sessions.runs_by_requirement(repository, settings)
     cards: list[Card] = []
     delivered: set[str] = set()
     for file, when in _delivered(archived_here, archived_there).items():
@@ -224,13 +236,15 @@ def _cards(
         delivered.add(name)
         page = file[stamp.end() :] if (stamp := requirements.ARCHIVE_STAMP.match(file)) else file
         linked = file in archived_here or page in todo
+        on_it = sessions.for_requirement(working, name)
         cards.append(
             Card(
                 repository,
                 name,
                 page if linked else None,
                 Stage.DELIVERED,
-                sessions=sessions.for_requirement(working, name),
+                sessions=on_it,
+                steps=card_steps(ran.get(name, ()), on_it, delivered=True),
                 delivered_at=when,
             )
         )
@@ -269,6 +283,7 @@ def _cards(
                 branches,
                 waits_on,
                 on_it,
+                card_steps(ran.get(change.name, ()), on_it, delivered=False),
                 held_up=change in ordered.apart,
                 readiness=ready[change.file] if stage in (Stage.TO_DO, Stage.IN_PROGRESS) else None,
             )

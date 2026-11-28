@@ -16,7 +16,7 @@
     {% elif standing.waiting %}
     <div class="actions">
       <span>Asked to run <code>{{ standing.waiting.workflow }}</code>: it gets it when its turn ends.</span>
-      {% if session.state == "Completed" %}<form method="post" action="{{ requests }}/send"><button type="submit" class="primary">Send it now</button></form>{% endif %}
+      {% if session.state == "Your turn" %}<form method="post" action="{{ requests }}/send"><button type="submit" class="primary">Send it now</button></form>{% endif %}
       <form method="post" action="{{ requests }}/cancel"><button type="submit">Cancel</button></form>
     </div>
     {% elif workflows %}

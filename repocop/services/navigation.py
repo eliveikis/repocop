@@ -1,7 +1,8 @@
 """What the navigation every page shares shows: the registered repositories, the sessions that
-need input, the session lists a page shows as they are now, and the repositories, requirements
-and template syncs that a search finds. Sessions are read from their logs, without git once each
-repository's log folder is known, so the shell costs every page little."""
+need input, the session lists a page shows as they are now, a requirement's steps among them, and
+the repositories, requirements and template syncs that a search finds. Sessions and runs are read
+from their logs and the history, without git once each repository's log folder is known, so the
+shell costs every page little."""
 
 from __future__ import annotations
 
@@ -9,14 +10,16 @@ import sqlite3
 from dataclasses import dataclass
 
 from repocop.config import Settings
-from repocop.services import repositories, requirements, session_requests, sessions, tasks
+from repocop.services import board, repositories, requirements, session_requests, sessions, tasks
 from repocop.services.repositories import Repository
 from repocop.services.requirements import Requirement, RequirementError
 from repocop.services.session_requests import Standing
-from repocop.services.sessions import Session, State
+from repocop.services.sessions import Run, Session, State, Step
 from repocop.services.tasks import Task
 
 SEARCH_LIMIT = 8  # the matches of each kind a search returns
+REQUIREMENT_KINDS = frozenset({"r", "d", "p"})  # the session lists that show a requirement's steps
+KINDS = REQUIREMENT_KINDS | {"a", "o"}  # every kind of session list
 
 
 @dataclass(frozen=True)
@@ -54,14 +57,17 @@ class SessionEntry:
 @dataclass(frozen=True)
 class SessionList:
     """The sessions a page shows in one place, by its key: `r:<repository id>:<requirement>`
-    for those working on a requirement, `p:<repository id>:<requirement>` for those with their
-    requests, as a requirement's page shows them, `a:<repository id>` for all of a repository's,
-    and `o:<repository id>` for those working on none of the requirements the page shows. A `p:`
-    list also holds a digest of what asking its sessions shows, which changes when that does."""
+    for those working on a requirement, with the steps its card shows, `d:` the same for a
+    delivered requirement's card, `p:<repository id>:<requirement>` the same with every step and
+    the sessions' requests, as a requirement's page shows them, `a:<repository id>` for all of a
+    repository's, and `o:<repository id>` for those working on none of the requirements the page
+    shows. A `p:` list also holds a digest of what asking its sessions shows, which changes when
+    that does."""
 
     key: str
     sessions: tuple[Session, ...]
     asking_shows: str | None = None
+    steps: tuple[Step, ...] = ()  # an `r:`, `d:` or `p:` list's, the newest first
 
 
 def sidebar(conn: sqlite3.Connection) -> list[Repository]:
@@ -87,18 +93,27 @@ def session_lists(
     for key in dict.fromkeys(keys):
         kind, _, rest = key.partition(":")
         number, _, name = rest.partition(":")
-        if not number.isdigit() or int(number) not in by_id or kind not in ("r", "p", "a", "o"):
+        if not number.isdigit() or int(number) not in by_id or kind not in KINDS:
             continue
-        if kind in ("r", "p"):
+        if kind in REQUIREMENT_KINDS:
             shown_names.setdefault(int(number), set()).add(name)
         parsed.append((key, kind, int(number), name))
     repos = {repo.id: repo for repo, _ in found}
     lists = []
     standings: dict[str, Standing] = {}
+    ran: dict[int, dict[str, list[Run]]] = {}  # each repository's runs, read once
     for key, kind, repo_id, name in parsed:
         everyone = by_id[repo_id]
-        if kind in ("r", "p"):
+        steps: tuple[Step, ...] = ()
+        if kind in REQUIREMENT_KINDS:
             picked = sessions.for_requirement(everyone, name)
+            if repo_id not in ran:
+                ran[repo_id] = sessions.runs_by_requirement(repos[repo_id], settings)
+            on = ran[repo_id].get(name, [])
+            if kind == "p":
+                steps = sessions.steps(on, picked)
+            else:
+                steps = board.card_steps(on, picked, delivered=kind == "d")
         elif kind == "o":
             names = shown_names.get(repo_id, set())
             picked = tuple(s for s in everyone if s.requirement not in names)
@@ -109,7 +124,7 @@ def session_lists(
             for session in picked:
                 standings[session.id] = session_requests.standing(repos[repo_id], settings, session)
             asking = session_requests.asking_all_shows(picked, standings)
-        lists.append(SessionList(key, picked, asking))
+        lists.append(SessionList(key, picked, asking, steps))
     return lists, _needing_input(found), standings
 
 

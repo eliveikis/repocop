@@ -1,6 +1,6 @@
-"""Requirement pages: show a requirement read-only, with its sessions and the line that runs each
-workflow on it in the developer's own agent, and ask one of its live sessions to run a workflow
-on it. A requirement's page is found by its repository and its file name."""
+"""Requirement pages: show a requirement read-only, with its review, its steps and the line that
+runs each workflow on it in the developer's own agent, and ask one of its live sessions to run a
+workflow on it. A requirement's page is found by its repository and its file name."""
 
 import sqlite3
 from pathlib import PurePosixPath
@@ -234,15 +234,16 @@ def _context(
         if active
         else None
     )
+    asking = _asking(settings, repository, requirement, workflows, active=active)
     return {
-        **_asking(settings, repository, requirement, workflows, active=active),
+        **asking,
         "detail": detail,
         "editor_link": (
             settings.editor_link(repository.primary_path / shown.path, file=True) if shown else None
         ),
         "error": error,
         "card_name": name,
-        "runs": runs,
+        "steps": sessions.steps(runs, asking["sessions"]),
         "readiness": readiness,
         "review_workflow": requirement_reviews.WORKFLOW,
         "history_kept": sessions.history_kept_on_origin(repository, settings),

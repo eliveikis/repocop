@@ -41,10 +41,10 @@
 <section id="review" aria-labelledby="review-heading">
 <h2 id="review-heading">Review</h2>
 {% set review = readiness.review %}
-<p>{% include "partials/readiness.html" %}{% if review %} · its latest review, saved {{ review.at | ago }}, says <code>{{ review.verdict }}</code>{% if review.blocking %} with {{ review.blocking }} blocking question{{ "" if review.blocking == 1 else "s" }}{% endif %}{% if readiness.standing.slug == "changed-since-review" %}, of an earlier text of the file{% endif %}{% endif %}</p>
+<p>{% include "partials/readiness.html" %}</p>
 {% if readiness.standing.slug == "review-unfinished" %}<p class="hint">A review started {{ readiness.started | ago }} has saved no result: it still runs, was stopped, or ran before reviews saved their result.</p>{% endif %}
 {% if review %}
-<details class="review-text"><summary>The review</summary><pre class="requirement-text">{{ review.text }}</pre></details>
+<details class="review-text"><summary>The review, saved {{ review.at | ago }}</summary><pre class="requirement-text">{{ review.text }}</pre></details>
 {% elif readiness.standing.slug == "not-reviewed" %}
 <p class="hint">No review has saved its result yet. Run <code>{{ review_workflow }}</code> on {{ requirement.name }}: ask one of its sessions below, or run it in your own agent.</p>
 {% endif %}
@@ -54,30 +54,13 @@
 </section>
 {% endif %}
 
-<section id="sessions" aria-labelledby="sessions-heading">
-<h2 id="sessions-heading">Sessions</h2>
-<p class="hint">The agent sessions working on {{ requirement.name }} with an event in the past day, as they report it.</p>
-{% set key, shown = "p:%d:%s" % (repository.id, card_name), sessions %}{% include "partials/sessions.html" %}
-</section>
-
 <section id="history" aria-labelledby="history-heading">
 <h2 id="history-heading">History</h2>
 {% if history_kept == false %}<p class="notice">The hook on the default branch doesn't keep a history yet, so runs show only as long as their session's log, about a week after its last event. A template sync brings the hook that keeps them.</p>{% endif %}
-{% if runs %}
-<div class="table-scroll">
-<table class="runs">
-  <thead><tr><th>Workflow</th><th>Started</th><th>Branch</th><th>Session</th></tr></thead>
-  <tbody>
-  {% for run in runs %}<tr><td><code>{{ run.workflow }}</code></td><td>{{ run.at | ago }}</td><td>{% if run.branch %}<code>{{ run.branch }}</code>{% endif %}</td><td><code>{{ run.session[:8] }}</code></td></tr>
-  {% endfor %}
-  </tbody>
-</table>
-</div>
-{% else %}
-<p class="hint">No workflow has run on {{ requirement.name }} yet. Runs show here once a session starts one on it.</p>
-{% endif %}
+{% set key, shown = "p:%d:%s" % (repository.id, card_name), sessions %}{% include "partials/steps.html" %}
 <details class="help"><summary>How this works</summary>
-  <p>Every workflow a session started on {{ requirement.name }}: one whose argument names its path, or that ran on its branch, or started on another and then made its own, as <code>implement</code> does. The repository's hook keeps each run, on this machine, in its git folder, out of every commit, so a run stays here after its session has closed.</p>
+  <p>Every workflow a session started on {{ requirement.name }}, the newest first, with when it started: one whose argument names its path, or that ran on its branch, or started on another and then made its own, as <code>implement</code> does. The repository's hook keeps each run, on this machine, in its git folder, out of every commit, so a run stays here after its session has closed.</p>
+  <p>A step whose session is still on it says where that session stands: working, needing input, stopped mid-turn, or your turn, once it has finished its turn and waits for you. A session working on {{ requirement.name }} that has started no workflow for it shows as a step of its own, and a request asked of a session shows first, until the session starts it.</p>
 </details>
 </section>
 

@@ -18,6 +18,8 @@ HOOK = ".claude/hooks/session-events.sh"
 PAGE = "/repositories/1/requirements/bulk-import.md"
 WORKING = '<span class="status status-working">Working</span>'
 NEEDS_INPUT = '<span class="status status-needs-input">Needs input</span>'
+YOUR_TURN = '<span class="status status-your-turn">Your turn</span>'
+PATH = "specs/changes/todo/bulk-import.md"
 
 
 def checkout(settings: Settings) -> Path:
@@ -38,15 +40,26 @@ def record(repo: Path, *events: dict[str, Any], session: str = "one") -> None:
 
 
 def sessions_in(html: str, key: str) -> str:
-    """The session list a page shows under `key`."""
+    """The session list, or a requirement's steps, a page shows under `key`."""
     found = re.search(
-        rf'<div class="sessions" id="[^"]+"[^>]*>\s*<input type="hidden" name="shown" '
+        rf'<div class="(?:sessions|steps)" id="[^"]+"[^>]*>\s*<input type="hidden" name="shown" '
         rf'value="{re.escape(key)}">(.*?)</div>',
         html,
         re.DOTALL,
     )
     assert found, f"no session list {key}"
     return found[1]
+
+
+def steps_in(html: str, key: str) -> list[tuple[str | None, str | None]]:
+    """The steps a requirement's history shows under `key`, as they read: each one's workflow,
+    None for a session that has started none, and the state its pill shows, if any."""
+    found = []
+    for row in re.findall(r'<li class="step">(.*?)</li>', sessions_in(html, key), re.DOTALL):
+        workflow = re.search(r"<code>([^<]*)</code>", row)
+        state = re.search(r'class="status [^"]*">([^<]*)</span>', row)
+        found.append((workflow[1] if workflow else None, state[1] if state else None))
+    return found
 
 
 def sidebar(html: str) -> str:
@@ -66,26 +79,35 @@ def put_the_recorder_on_origin(repo: Path, hook_says: str = "") -> None:
     run_git("push", "-q", "origin", "main", cwd=repo)
 
 
-def test_a_card_shows_its_sessions_and_a_live_one_puts_it_in_progress(
+def test_a_card_shows_its_latest_steps_newest_first_and_a_live_session_puts_it_in_progress(
     client: TestClient, registered: Path
 ) -> None:
+    record(registered, {"event": "workflow", "ago": 50, "workflow": "implement", "argument": PATH})
     record(
         registered,
+        {"event": "workflow", "ago": 40, "workflow": "review-requirement", "argument": PATH},
         {
             "event": "workflow",
-            "ago": 4,
-            "workflow": "implement",
-            "argument": "specs/changes/todo/bulk-import.md",
+            "ago": 30,
+            "workflow": "complete-requirement-review",
+            "argument": PATH,
         },
+        {"event": "workflow", "ago": 20, "workflow": "review-branch", "argument": PATH},
+        {"event": "workflow", "ago": 10, "workflow": "address-review", "argument": PATH},
+        {"event": "closed", "ago": 5, "reason": "clear"},
+        session="two",
     )
-    record(registered, {"event": "closed", "branch": "search", "reason": "exit"}, session="two")
+    record(registered, {"event": "closed", "branch": "search", "reason": "exit"}, session="three")
     html = client.get("/repositories/1").text
     assert columns(html)["in-progress"] == ["bulk-import"]
     assert columns(html)["to-do"] == ["search"]  # a closed session isn't work going on
-    on_card = sessions_in(card(html, "bulk-import"), "r:1:bulk-import")
-    assert WORKING in on_card
-    assert "<code>implement</code>" in on_card
-    assert "Closed</span>: it exited" in sessions_in(card(html, "search"), "r:1:search")
+    assert steps_in(card(html, "bulk-import"), "r:1:bulk-import") == [
+        ("address-review", None),  # its session has closed: the step stays, with no state
+        ("review-branch", None),
+        ("complete-requirement-review", None),
+        ("implement", "Working"),  # older than the latest three, but a session is still on it
+    ]
+    assert steps_in(card(html, "search"), "r:1:search") == []  # a closed session ran nothing
 
 
 def test_a_session_on_no_requirement_shows_under_its_repository(
@@ -98,7 +120,7 @@ def test_a_session_on_no_requirement_shows_under_its_repository(
     assert "Other sessions" in others
     assert "<code>spike/try-a-thing</code>" in others
     assert "agent/bulk-import" not in others  # it shows on bulk-import's card
-    assert "Completed" in sessions_in(card(html, "bulk-import"), "r:1:bulk-import")
+    assert steps_in(card(html, "bulk-import"), "r:1:bulk-import") == [(None, "Your turn")]
 
 
 def test_requirement_and_repository_pages_show_their_sessions_escaped(
@@ -114,10 +136,13 @@ def test_requirement_and_repository_pages_show_their_sessions_escaped(
         },
     )
     record(registered, {"event": "working", "branch": "elsewhere"}, session="two")
-    page = sessions_in(client.get(PAGE).text, "p:1:bulk-import")
-    assert NEEDS_INPUT + ": permission to use <code>&lt;script&gt;x&lt;/script&gt;</code>" in page
-    assert "elsewhere" not in page
+    page = client.get(PAGE).text
+    assert steps_in(page, "p:1:bulk-import") == [(None, "Needs input")]
+    assert "elsewhere" not in sessions_in(page, "p:1:bulk-import")
     everyone = sessions_in(client.get("/repositories/1").text, "a:1")
+    assert (
+        NEEDS_INPUT + ": permission to use <code>&lt;script&gt;x&lt;/script&gt;</code>" in everyone
+    )
     assert f'<a href="http://testserver{PAGE}">bulk-import</a>' in everyone
     assert "<code>elsewhere</code>" in everyone
     assert "<script>x</script>" not in everyone
@@ -149,17 +174,23 @@ def test_every_page_keeps_its_sessions_current_and_the_refresh_runs_no_git(
     record(registered, {"event": "waiting", "branch": "bulk-import", "waiting_for": "answer"})
     record(registered, {"event": "working", "branch": "spike"}, session="two")
     before = len(git_calls())
-    shown = ["r:1:bulk-import", "p:1:bulk-import", "r:1:search", "o:1", "a:1", "r:999:x", "x"]
-    fresh = client.post(poll[1], data={"shown": shown}).text
+    implement = {"event": "workflow", "ago": 2, "workflow": "implement", "argument": PATH}
+    record(registered, implement, session="three")
+    review = {"event": "workflow", "ago": 5, "workflow": "review-branch", "argument": PATH}
+    record(registered, review, {"event": "closed", "ago": 4}, session="four")
+    keys = ["r:1:bulk-import", "d:1:bulk-import", "p:1:bulk-import", "r:1:search", "o:1", "a:1"]
+    fresh = client.post(poll[1], data={"shown": [*keys, "r:999:x", ":1:x", "x"]}).text
     assert len(git_calls()) == before
-    for key in ("r:1:bulk-import", "p:1:bulk-import", "r:1:search", "o:1", "a:1"):
+    for key in keys:
         assert re.search(
             rf'id="[^"]+" hx-swap-oob="true"[^>]*>\s*<input type="hidden" name="shown" '
             rf'value="{key}">',
             fresh,
         ), key
-    assert "r:999:x" not in fresh and 'value="x"' not in fresh
-    assert NEEDS_INPUT in sessions_in(fresh, "r:1:bulk-import")
+    assert "r:999:x" not in fresh and ":1:x" not in fresh and 'value="x"' not in fresh
+    live = [(None, "Needs input"), ("implement", "Working")]
+    assert steps_in(fresh, "r:1:bulk-import") == [*live, ("review-branch", None)]
+    assert steps_in(fresh, "d:1:bulk-import") == live  # a delivered card: only what goes on
     assert sessions_in(fresh, "r:1:search").strip() == ""
     assert "<code>spike</code>" in sessions_in(fresh, "o:1")
     assert '<div id="nav-sessions" hx-swap-oob="true">' in fresh
@@ -210,7 +241,7 @@ def asking_shows(html: str) -> str:
 
 def listed_asking_shows(html: str) -> str:
     """The same digest, as the requirement page's session list holds it now."""
-    found = re.search(r'<div class="sessions"[^>]* data-asking-shows="([^"]+)"', html)
+    found = re.search(r'<div class="steps"[^>]* data-asking-shows="([^"]+)"', html)
     assert found, "no digest in the session list"
     return found[1]
 
@@ -248,7 +279,7 @@ def test_asking_an_idle_session_hands_it_the_request_at_once_and_the_page_says_s
     assert response.status_code == 303, response.text
     html = client.get(response.headers["location"]).text
     assert '<p class="toast">Asked the session to run implement.</p>' in html
-    assert "Handed <code>implement</code>" in sessions_in(html, "p:1:bulk-import")
+    assert ("implement", "Handed over") in steps_in(html, "p:1:bulk-import")
     [line] = inbox_socket.received()
     assert "run the `implement` skill with the argument" in line["message"]["content"]
 
@@ -259,6 +290,7 @@ def test_asking_a_working_session_leaves_a_request_that_waits_and_can_be_cancell
     record(skilled, {"event": "working", "branch": "bulk-import", "socket": str(inbox_socket.path)})
     client.post(REQUESTS, data={"workflow": "review-requirement"})
     html = client.get(PAGE).text
+    assert steps_in(html, "p:1:bulk-import")[0] == ("review-requirement", "Asked")
     assert "it gets it when its turn ends" in sessions_in(html, "p:1:bulk-import")
     assert f'action="http://testserver{REQUESTS}/cancel"' in ask_section(html)
     cancelled = client.post(f"{REQUESTS}/cancel")
@@ -301,13 +333,13 @@ def test_asking_a_session_is_fetched_again_once_what_it_shows_changes(
     assert listed_asking_shows(changed) != asking_shows(page)
     fetched = client.get(f"{PAGE}/asks").text
     assert asking_shows(fetched) == listed_asking_shows(changed)
-    assert '<span class="status status-completed">Completed</span>' in ask_section(fetched)
+    assert YOUR_TURN in ask_section(fetched)
     assert f'action="http://testserver{PAGE}/sessions/one/requests/send"' not in fetched
     assert entry_shows(fetched, "one") != entry_shows(page, "one")
     assert entry_shows(fetched, "two") == entry_shows(page, "two")  # kept as it is
 
 
-def test_a_completed_session_whose_process_isnt_running_says_so(
+def test_a_session_whose_turn_ended_and_whose_process_isnt_running_says_so(
     client: TestClient, registered: Path
 ) -> None:
     if OWN_START is None:
@@ -315,9 +347,10 @@ def test_a_completed_session_whose_process_isnt_running_says_so(
     ended = {"pid_start": str(int(OWN_START) + 1)}  # its id, reused by another process
     record(registered, {"event": "turn-finished", "branch": "bulk-import", **ended})
     record(registered, {"event": "turn-finished", "branch": "bulk-import"}, session="two")
-    listed = sessions_in(client.get(PAGE).text, "p:1:bulk-import")
-    assert listed.count("Completed</span>") == 2
-    assert listed.count("Completed</span>: asleep or ended") == 1
+    assert steps_in(client.get(PAGE).text, "p:1:bulk-import") == [(None, "Your turn")]
+    listed = sessions_in(client.get("/repositories/1").text, "a:1")
+    assert listed.count(YOUR_TURN) == 2
+    assert listed.count(YOUR_TURN + ": asleep or ended") == 1
 
 
 # ---------------------------------------------------------------- a requirement's history
@@ -329,15 +362,14 @@ def history_section(html: str) -> str:
     return found[0]
 
 
-def test_a_requirements_page_shows_the_workflows_run_on_it_newest_first_escaped(
+def test_a_requirements_page_shows_the_workflows_run_on_it_newest_first(
     client: TestClient, registered: Path
 ) -> None:
     empty = history_section(client.get(PAGE).text)
     assert "once a session starts one on it" in empty
-    path = "specs/changes/todo/bulk-import.md"
     record(
         registered,
-        {"event": "workflow", "ago": 90, "workflow": "review-requirement", "argument": path},
+        {"event": "workflow", "ago": 90, "workflow": "review-requirement", "argument": PATH},
         {"event": "closed", "ago": 80},
         session="5f0c2a1e-first",
     )
@@ -348,19 +380,14 @@ def test_a_requirements_page_shows_the_workflows_run_on_it_newest_first_escaped(
         {"event": "workflow", "ago": 1, "workflow": "implement", "branch": "search"},
         session="9a7d3b44-second",
     )
-    history = history_section(client.get(PAGE).text)
-    assert re.findall(r"<td><code>([^<]+)</code></td>", history) == [
-        "address-review",
-        "bulk-import",
-        "9a7d3b44",
-        "review-branch",
-        "&lt;b&gt;/bulk-import",
-        "9a7d3b44",
-        "review-requirement",
-        "main",
-        "5f0c2a1e",
-    ]
-    assert "<td><code>implement</code></td>" not in history  # it ran on search
+    html = client.get(PAGE).text
+    assert steps_in(html, "p:1:bulk-import") == [
+        ("address-review", None),  # its session has moved on, to search
+        ("review-branch", None),
+        ("review-requirement", None),
+    ]  # not implement, which ran on search
+    history = history_section(html)
+    assert "9a7d3b44" not in history and "<code>main</code>" not in history  # no session or branch
     assert "once a session starts one on it" not in history
 
 

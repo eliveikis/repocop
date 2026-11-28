@@ -3,7 +3,7 @@
   "use strict";
 
   // The section isn't carried by the session lists' refresh, as what it offers takes a git call.
-  // The refreshed list holds a digest of what the section shows: when it differs from the
+  // The refreshed history holds a digest of what the section shows: when it differs from the
   // section's, the section is fetched again. Only the entries whose own digest changed are
   // swapped, so a workflow being picked in another stays picked; when the sessions themselves
   // changed, the section is swapped whole, keeping each entry that shows the same.
@@ -15,7 +15,7 @@
 
   async function refresh() {
     const section = document.getElementById("ask");
-    const list = document.querySelector(".sessions[data-asking-shows]");
+    const list = document.querySelector(".steps[data-asking-shows]");
     if (!section || !list || fetching) return;
     if (list.dataset.askingShows === section.dataset.askingShows) return;
     fetching = true;

@@ -1,4 +1,4 @@
 {% set oob = true %}
-{% for list in lists %}{% set key, shown, asking_shows = list.key, list.sessions, list.asking_shows %}{% include "partials/sessions.html" %}
+{% for list in lists %}{% set key, shown, asking_shows, steps = list.key, list.sessions, list.asking_shows, list.steps %}{% if key.startswith(("r:", "d:", "p:")) %}{% include "partials/steps.html" %}{% else %}{% include "partials/sessions.html" %}{% endif %}
 {% endfor %}
 {% include "partials/nav_sessions.html" %}

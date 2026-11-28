@@ -121,12 +121,14 @@ def test_main_page_shows_only_the_active_work_and_counts_each_repositorys_stages
     assert counts in html
 
 
-def test_board_names_each_branch_with_its_commits_and_whether_origin_has_them(
+def test_board_names_each_branch_with_whether_it_has_work_and_whether_origin_has_it(
     registered: Path, pusher: Path, client: TestClient
 ) -> None:
     add_requirement(registered, "local-work.md")
     add_requirement(registered, "pushed-work.md")
+    add_requirement(registered, "fresh-work.md")
     run_git("push", "-q", "origin", "main", cwd=registered)  # only the branches' own commits count
+    run_git("branch", "fresh-work", cwd=registered)  # made, with nothing on it yet
     commit_on_branch(registered, "agent/local-work", "a.txt")
     commit_on_branch(pusher, "eddie/pushed-work", "b.txt")
     (pusher / "c.txt").write_text("more\n")
@@ -138,11 +140,11 @@ def test_board_names_each_branch_with_its_commits_and_whether_origin_has_them(
     html = client.get("/").text
     assert columns(html)["in-progress"] == ["local-work", "pushed-work"]
     local = card(html, "local-work")
-    assert "<code>agent/local-work</code>" in local
-    assert "1 commit" in local and "not on origin yet" in local
-    pushed = card(html, "pushed-work")
-    assert "<code>eddie/pushed-work</code>" in pushed
-    assert "2 commits" in pushed and "on origin" in pushed
+    assert "branch <code>agent/local-work</code> · not pushed" in local
+    assert "1 commit" not in local  # a count against the default branch says little
+    assert "branch <code>eddie/pushed-work</code> · pushed" in card(html, "pushed-work")
+    fresh = card(client.get("/repositories/1").text, "fresh-work")
+    assert "branch <code>fresh-work</code> · nothing to merge" in fresh
 
 
 def test_board_shows_a_change_delivered_on_origin_and_only_this_week(
