@@ -1,6 +1,6 @@
 ---
 depends-on:
-  - template-section-in-agents-md
+  - codex-support
 ---
 ## Requirement
 
