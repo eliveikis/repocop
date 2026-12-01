@@ -2,6 +2,8 @@
 name: complete-change
 description: Close out a delivered change — fold its lasting design into the root and area specs, sparingly, then archive the change file. Use when a change in specs/changes/todo/ is fully delivered, or when asked to fold in, archive, or complete a change.
 argument-hint: "[path-to-change.md]  (defaults to the branch's requirement)"
+metadata:
+  input: requirement
 ---
 <!-- managed by template -->
 

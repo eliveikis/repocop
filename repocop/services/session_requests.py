@@ -219,10 +219,14 @@ def _inbox(repository: Repository, settings: Settings, *, make: bool = False) ->
 
 
 def _check(repository: Repository, settings: Settings, workflow: str, requirement: str) -> None:
-    """Refuse a workflow the repository hasn't committed, and a requirement path that would
-    change what the request says (a backtick, a backslash, a line break, an absolute path)."""
-    if workflow not in tasks.workflows(settings, repository):
+    """Refuse a skill the repository hasn't committed, or that doesn't take a requirement, and a
+    requirement path that would change what the request says (a backtick, a backslash, a line
+    break, an absolute path)."""
+    skills = tasks.skills(settings, repository)
+    if workflow not in skills.committed:
         raise RequestError(f"{workflow!r} isn't a skill committed in {repository.name}")
+    if workflow not in skills.workflows:
+        raise RequestError(f"{workflow!r} doesn't take a requirement, so it can't be run on one")
     if any(mark in requirement for mark in ("`", "\\", "\n", "\r")) or requirement.startswith("/"):
         raise RequestError(f"{requirement} can't be named in a request as it is")
 

@@ -5,8 +5,9 @@ as "Status machine" in `specs/template-sync.md` allows. Status changes, and what
 are appended to `task_events`. A task that a stopped RepoCop left queued or running fails, as
 RESTARTED.
 
-It also lists a repository's workflows, the skills committed at HEAD, and gives the line that
-runs one in an agent session.
+It also lists the skills a repository has committed at HEAD, and its workflows among them, those
+whose front matter declares they take a requirement, and gives the line that runs one in an agent
+session.
 """
 
 from __future__ import annotations
@@ -30,6 +31,11 @@ RESTARTED = "app_restarted"
 SKILLS_FOLDER = ".claude/skills"
 SKILL_FILE = "SKILL.md"
 WORKFLOW_NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
+# A skill's declaration that it takes a requirement, as "Workflows" in specs/repo-template.md
+# states it.
+METADATA = re.compile(r"metadata:[ \t]*")
+BLANK_OR_COMMENT = re.compile(r"[ \t]*(#.*)?")
+TAKES_REQUIREMENT = re.compile(r"input:[ \t]+requirement[ \t]*")
 
 
 class TaskError(RepoCopError):
@@ -87,15 +93,57 @@ class TaskEvent:
     created_at: str
 
 
-def workflows(settings: Settings, repository: Repository) -> list[str]:
-    """Skills committed at HEAD as `.claude/skills/<name>/SKILL.md` in the primary checkout."""
+@dataclass(frozen=True)
+class Skills:
+    """A repository's skills, by name, sorted: those committed, and its workflows among them."""
+
+    committed: tuple[str, ...]
+    workflows: tuple[str, ...]
+
+
+def skills(settings: Settings, repository: Repository) -> Skills:
+    """The skills committed at HEAD as `.claude/skills/<name>/SKILL.md` in the primary checkout,
+    and the workflows among them: those that take a requirement, as each one's file at HEAD
+    declares. One git call lists the skills, and one more reads them, if there are any."""
     checkout = repositories.require_checkout(repository, settings)
-    names = []
+    files: dict[str, str] = {}
     for path in git.files_at(checkout, "HEAD", SKILLS_FOLDER):
         parts = PurePosixPath(path).parts
         if len(parts) == 4 and parts[3] == SKILL_FILE and WORKFLOW_NAME.fullmatch(parts[2]):
-            names.append(parts[2])
-    return sorted(names)
+            files[parts[2]] = path
+    read = git.read_files(checkout, "HEAD", list(files.values())) if files else {}
+    takes = [
+        name
+        for name, path in files.items()
+        if (skill := read[path]) is not None and takes_requirement(skill.decode("utf-8", "replace"))
+    ]
+    return Skills(committed=tuple(sorted(files)), workflows=tuple(sorted(takes)))
+
+
+def takes_requirement(skill: str) -> bool:
+    """Whether a skill's `SKILL.md` declares that it takes a requirement: front matter that starts
+    on its first line, closes, and holds `metadata:` at the start of a line, with `input:
+    requirement` on a line indented under it by spaces, unquoted. The last `input` there decides.
+    Blank lines and comments don't end `metadata`'s lines; the next unindented one does. Anything
+    else declares nothing."""
+    lines = [line.removesuffix("\r") for line in skill.split("\n")]
+    if lines[0] != "---":
+        return False
+    declared = under_metadata = False
+    for line in lines[1:]:
+        if line == "---":
+            return declared
+        if METADATA.fullmatch(line):
+            under_metadata = True
+        elif under_metadata and BLANK_OR_COMMENT.fullmatch(line):
+            continue
+        elif under_metadata and line.startswith(" "):
+            entry = line.lstrip(" ")
+            if entry.startswith("input:"):
+                declared = TAKES_REQUIREMENT.fullmatch(entry) is not None
+        else:
+            under_metadata = False
+    return False
 
 
 def workflow_line(workflow: str, requirement_path: str) -> str:

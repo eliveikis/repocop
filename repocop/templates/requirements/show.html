@@ -77,7 +77,11 @@
 </ul>
 {% else %}
 <div class="empty-state">
+  {% if skills_committed %}
+  <p>None of the skills committed in <code>.claude/skills/</code> of {{ repository.name }} says it takes a requirement, so there are no workflows to run on one. The repo template's workflows do: sync with it, merge its pull request, and pull the merge into the checkout.</p>
+  {% else %}
   <p>No skills are committed in <code>.claude/skills/</code> of {{ repository.name }}, so there are no workflows to run. The repo template has them: sync with it, merge its pull request, and pull the merge into the checkout.</p>
+  {% endif %}
   <a class="button primary" href="{{ url_for('template_sync_page', repository_id=repository.id) }}">Sync with the template</a>
 </div>
 {% endif %}

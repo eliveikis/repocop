@@ -3,6 +3,8 @@ name: complete-requirement-review
 description: Record a requirement's last saved review as complete over the requirement's text as it now stands, so it counts as ready to implement, without reviewing it again. Use when the changes a requirement's review discussed have been made and the developer asks to complete, close or accept that review.
 argument-hint: "[path-to-requirement.md]  (defaults to the branch's requirement)"
 allowed-tools: Read, Glob, Bash(git branch --show-current), Bash(git rev-parse:*), Bash(.claude/skills/review-requirement/save-review.sh:*)
+metadata:
+  input: requirement
 ---
 <!-- managed by template -->
 

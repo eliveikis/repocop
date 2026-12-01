@@ -3,6 +3,8 @@ name: review-requirement
 description: Critically review a requirement/spec Markdown file for ambiguity, gaps, contradictions, testability and scope before implementation starts. Use when asked to review, critique or sanity-check a requirement in specs/changes/.
 argument-hint: "[path-to-requirement.md]  (defaults to the branch's requirement)"
 allowed-tools: Read, Grep, Glob, Bash(git log:*), Bash(git ls-files:*), Bash(git branch --show-current), Bash(git rev-parse:*), Bash(git merge-base:*), Bash(git diff:*), Bash(.claude/skills/review-requirement/save-review.sh:*)
+metadata:
+  input: requirement
 ---
 <!-- managed by template -->
 

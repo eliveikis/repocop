@@ -2,6 +2,8 @@
 name: review-branch
 description: Review the current branch's changes with the repository's own Codex review, read-only, and save the review in .reviews/. Use when asked to review a branch's work before its pull request.
 argument-hint: "[base] [path-to-requirement.md]  (in either order; the base defaults to the default branch on origin, as last fetched)"
+metadata:
+  input: requirement
 ---
 <!-- managed by template -->
 

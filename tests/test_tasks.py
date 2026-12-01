@@ -10,16 +10,14 @@ from repocop.config import Settings
 from repocop.services import repositories, tasks, worktrees
 from repocop.services.repositories import Repository
 from repocop.services.tasks import Status, Task, TaskError
-from tests.conftest import run_git
+from tests.conftest import add_skill, run_git
 
 SYNC = "template-sync"
 
 
-def commit_skills(checkout: Path, *names: str) -> None:
+def commit_skills(checkout: Path, *names: str, takes_requirement: bool = True) -> None:
     for name in names:
-        folder = checkout / ".claude" / "skills" / name
-        folder.mkdir(parents=True, exist_ok=True)
-        (folder / "SKILL.md").write_text(f"# {name}\n")
+        add_skill(checkout, name, takes_requirement=takes_requirement)
     run_git("add", ".claude", cwd=checkout)
     run_git("commit", "-qm", "Add skills", cwd=checkout)
 
@@ -40,17 +38,21 @@ def in_a_worktree(conn: sqlite3.Connection, settings: Settings, repo: Repository
 # ---------------------------------------------------------------- workflows
 
 
-def test_workflows_are_the_skills_committed_at_head(settings: Settings, repo: Repository) -> None:
-    commit_skills(repo.primary_path, "implement", "review-requirement")
-    uncommitted = repo.primary_path / ".claude" / "skills" / "draft"
-    uncommitted.mkdir()
-    (uncommitted / "SKILL.md").write_text("# draft\n")
-    assert tasks.workflows(settings, repo) == ["implement", "review-requirement"]
+def test_workflows_are_the_skills_committed_at_head_that_take_a_requirement(
+    settings: Settings, repo: Repository
+) -> None:
+    commit_skills(repo.primary_path, "review-requirement", "implement")
+    commit_skills(repo.primary_path, "draft-requirement", takes_requirement=False)
+    add_skill(repo.primary_path, "uncommitted")
+    assert tasks.skills(settings, repo) == tasks.Skills(
+        committed=("draft-requirement", "implement", "review-requirement"),
+        workflows=("implement", "review-requirement"),
+    )
 
 
 def test_workflows_skip_folders_without_a_usable_name(settings: Settings, repo: Repository) -> None:
     commit_skills(repo.primary_path, "implement", "Bad_Name")
-    assert tasks.workflows(settings, repo) == ["implement"]
+    assert tasks.skills(settings, repo).workflows == ("implement",)
 
 
 # ---------------------------------------------------------------- records

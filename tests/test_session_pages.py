@@ -11,7 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from repocop.config import Settings
-from tests.conftest import OWN_START, Inbox, add_requirement, record_session, run_git
+from tests.conftest import OWN_START, Inbox, add_requirement, add_skill, record_session, run_git
 from tests.test_board import card, columns
 
 HOOK = ".claude/hooks/session-events.sh"
@@ -218,10 +218,11 @@ REQUESTS = f"{PAGE}/sessions/one/requests"
 
 @pytest.fixture
 def skilled(registered: Path) -> Path:
-    """The registered checkout with its `implement` and `review-requirement` skills committed."""
+    """The registered checkout with its `implement` and `review-requirement` skills committed,
+    which take a requirement, and `address-pr-comments`, which doesn't."""
     for name in ("implement", "review-requirement"):
-        (registered / ".claude" / "skills" / name).mkdir(parents=True)
-        (registered / ".claude" / "skills" / name / "SKILL.md").write_text(f"# {name}\n")
+        add_skill(registered, name)
+    add_skill(registered, "address-pr-comments", takes_requirement=False)
     run_git("add", ".claude", cwd=registered)
     run_git("commit", "-qm", "Add skills", cwd=registered)
     return registered
@@ -402,7 +403,7 @@ def test_a_history_says_when_the_default_branchs_hook_doesnt_keep_it_yet(
     assert lasts not in history_section(client.get(PAGE).text)
 
 
-def test_asking_a_session_fetched_again_makes_only_the_git_call_its_workflows_need(
+def test_asking_a_session_fetched_again_makes_only_the_git_calls_its_workflows_need(
     client: TestClient, skilled: Path, git_calls: Callable[[], list[list[str]]]
 ) -> None:
     record(skilled, {"event": "turn-finished", "branch": "bulk-import"})
@@ -411,4 +412,4 @@ def test_asking_a_session_fetched_again_makes_only_the_git_call_its_workflows_ne
     assert ask_section(client.get(f"{PAGE}/asks").text)
     checks = (["rev-parse", "--show-toplevel"], ["remote", "get-url"])  # that it's the checkout
     beyond = [call for call in git_calls()[before:] if call[:2] not in checks]
-    assert len(beyond) == 1  # the committed workflows, read once
+    assert len(beyond) == 2  # the committed skills, listed, then read once

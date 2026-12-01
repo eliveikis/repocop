@@ -59,6 +59,16 @@ def write_template(template_dir: Path, checkout: Path, repo_name: str = "sample"
         target.write_bytes(bootstrap.rendered(template_dir, path, repo_name))
 
 
+def add_skill(checkout: Path, name: str, *, takes_requirement: bool = True) -> None:
+    """Write the skill `name` in the checkout, uncommitted, its front matter declaring that it
+    takes a requirement unless `takes_requirement` is False, as "Workflows" in
+    `specs/repo-template.md` states it."""
+    folder = checkout / ".claude" / "skills" / name
+    folder.mkdir(parents=True, exist_ok=True)
+    declared = "metadata:\n  input: requirement\n" if takes_requirement else ""
+    (folder / "SKILL.md").write_text(f"---\nname: {name}\n{declared}---\n\n# {name}\n")
+
+
 def add_requirement(
     checkout: Path,
     file_name: str = "bulk-user-import.md",

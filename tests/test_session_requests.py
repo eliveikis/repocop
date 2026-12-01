@@ -17,22 +17,30 @@ from repocop.services import repositories, session_requests, sessions
 from repocop.services.repositories import Repository
 from repocop.services.session_requests import RequestError
 from repocop.services.sessions import Session
-from tests.conftest import OWN_START, SESSION, Inbox, add_requirement, record_session, run_git
+from tests.conftest import (
+    OWN_START,
+    SESSION,
+    Inbox,
+    add_requirement,
+    add_skill,
+    record_session,
+    run_git,
+)
 
 REQUIREMENT = "specs/changes/todo/bulk-import.md"
 
 
 @pytest.fixture
 def repo(conn: sqlite3.Connection, settings: Settings, remote_repo: Path) -> Repository:
-    """A repository with its `implement` skill and the bulk-import requirement committed."""
+    """A repository with the bulk-import requirement committed, and its `implement` skill, which
+    takes a requirement, and `draft-requirement`, which doesn't."""
     repository = repositories.register(
         conn, settings, str(remote_repo), default_branch="main"
     ).repository
-    skill = repository.primary_path / ".claude" / "skills" / "implement"
-    skill.mkdir(parents=True)
-    (skill / "SKILL.md").write_text("# implement\n")
+    add_skill(repository.primary_path, "implement")
+    add_skill(repository.primary_path, "draft-requirement", takes_requirement=False)
     run_git("add", ".claude", cwd=repository.primary_path)
-    run_git("commit", "-qm", "Add a skill", cwd=repository.primary_path)
+    run_git("commit", "-qm", "Add skills", cwd=repository.primary_path)
     add_requirement(repository.primary_path, "bulk-import.md")
     return repository
 
@@ -228,6 +236,7 @@ def test_a_session_that_cant_be_reached_says_why_and_gets_nothing(
     ("workflow", "requirement", "refusal"),
     [
         ("review-branch", REQUIREMENT, "isn't a skill committed"),
+        ("draft-requirement", REQUIREMENT, "doesn't take a requirement"),
         ("implement", "specs/changes/todo/x`; push`.md", "can't be named"),
         ("implement", "/etc/passwd", "can't be named"),
     ],

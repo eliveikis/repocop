@@ -60,7 +60,7 @@ def requirement_asks(
     repository = _repository_of(conn, requirement)
     try:
         active = requirements.location(settings, repository, requirement) is Location.ACTIVE
-        workflows = tasks.workflows(settings, repository) if active else []
+        workflows = tasks.skills(settings, repository).workflows if active else ()
     except RepoCopError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     context = _asking(settings, repository, requirement, workflows, active=active)
@@ -165,7 +165,7 @@ def _asking(
     settings: Settings,
     repository: Repository,
     requirement: Requirement,
-    workflows: list[str],
+    workflows: tuple[str, ...],
     *,
     active: bool,
 ) -> dict[str, Any]:
@@ -209,12 +209,12 @@ def _context(
     """What the requirement's page shows, as it is now."""
     repository = _repository_of(conn, requirement)
     detail = None
-    workflows: list[str] = []
+    skills = tasks.Skills(committed=(), workflows=())
     change = None
     ordered = None
     try:
         detail = requirements.detail(settings, repository, requirement)
-        workflows = tasks.workflows(settings, repository)
+        skills = tasks.skills(settings, repository)
         ordered = backlog.of(settings, repository)
         file = PurePosixPath(requirement.path).name
         change = ordered.change(file)
@@ -234,9 +234,10 @@ def _context(
         if active
         else None
     )
-    asking = _asking(settings, repository, requirement, workflows, active=active)
+    asking = _asking(settings, repository, requirement, skills.workflows, active=active)
     return {
         **asking,
+        "skills_committed": bool(skills.committed),
         "detail": detail,
         "editor_link": (
             settings.editor_link(repository.primary_path / shown.path, file=True) if shown else None

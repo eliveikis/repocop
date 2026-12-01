@@ -17,9 +17,10 @@
 # <git common dir>/repocop/inbox/<session id>.json, if there is one, so it carries on with it at
 # once: a workflow and the requirement to run it on, left there by RepoCop's requirement page on
 # the developer's click. The request is taken once, by renaming it, and checked first: the
-# workflow must be a skill committed in the session's checkout, and the requirement a file there,
-# not a link and in no folder leading out of it, and nothing else in it is passed on. A taken
-# request is recorded as delivered beside it.
+# workflow must be a skill committed in the session's checkout whose front matter there declares
+# it takes a requirement, and the requirement a file there, not a link and in no folder leading
+# out of it, and nothing else in it is passed on. A taken request is recorded as delivered beside
+# it.
 #
 # Needs only sh, awk and git.
 at=$(date -u +%Y-%m-%dT%H:%M:%S.%NZ)
@@ -162,6 +163,28 @@ in_checkout() {
   return 1
 }
 
+# Whether the skill on standard input declares that it takes a requirement: front matter that
+# starts on its first line, closes, and holds `metadata:` at the start of a line, with
+# `input: requirement` on a line indented under it by spaces, unquoted. The last `input` there
+# decides. Blank lines and comments don't end `metadata`'s lines; the next unindented one does.
+# Anything else declares nothing.
+takes_requirement() {
+  awk '
+{ sub(/\r$/, "") }
+NR == 1 { if ($0 != "---") exit; next }
+$0 == "---" { closed = 1; exit }
+/^metadata:[ \t]*$/ { under = 1; next }
+under && /^[ \t]*(#|$)/ { next }
+under && /^ / {
+  entry = $0; sub(/^ +/, "", entry)
+  if (entry ~ /^input:/) declared = (entry ~ /^input:[ \t]+requirement[ \t]*$/)
+  next
+}
+{ under = 0 }
+END { exit !(closed && declared) }
+'
+}
+
 # The request waiting for this session, handed to it: printed as Stop's decision to carry on.
 deliver() {
   [ "$hook" = Stop ] && [ -f "$inbox/$session.json" ] || return 0
@@ -204,7 +227,8 @@ EOF
     requirement=$(printf '%s' "$found" | sed 's/["\\]/\\&/g')
   fi
   in_checkout "$requirement_path" || return 0
-  git -C "$project" cat-file -e "HEAD:.claude/skills/$workflow/SKILL.md" 2>/dev/null || return 0
+  git -C "$project" cat-file blob "HEAD:.claude/skills/$workflow/SKILL.md" 2>/dev/null |
+    takes_requirement || return 0
   # Recorded delivered: written whole, then renamed into place, never written through a link there.
   receipt="$inbox/$session.delivered.json"
   if draft=$(mktemp "$receipt.XXXXXX" 2>/dev/null); then

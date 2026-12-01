@@ -2,6 +2,8 @@
 name: open-pull-request
 description: Push the current branch and open its pull request on GitHub, titled and described from its requirements and its work, or push to the one it already has. Use when asked to open, raise or update a branch's pull request.
 argument-hint: "[path-to-requirement.md ...]  (defaults to the branch's requirement and the changes it delivers)"
+metadata:
+  input: requirement
 ---
 <!-- managed by template -->
 

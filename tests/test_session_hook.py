@@ -12,7 +12,8 @@ from typing import Any
 import pytest
 
 from repocop.config import PROJECT_ROOT
-from tests.conftest import run_git
+from repocop.services import tasks
+from tests.conftest import add_skill, run_git
 
 HOOK = PROJECT_ROOT / "templates" / "default-repo" / ".claude" / "hooks" / "session-events.sh"
 SESSION = "5f0c2a1e-7d3b-4c9a-9e21-0b6f4d8a2c11"
@@ -23,10 +24,8 @@ SOCKET = "/tmp/cc-socks-1000/4242.sock"  # where Claude Code tells its hooks the
 
 @pytest.fixture
 def checkout(primary_checkout: Path) -> Path:
-    """A checkout with the repository's own `implement` skill."""
-    skill = primary_checkout / ".claude" / "skills" / "implement"
-    skill.mkdir(parents=True)
-    (skill / "SKILL.md").write_text("# implement\n")
+    """A checkout with the repository's own `implement` skill, which takes a requirement."""
+    add_skill(primary_checkout, "implement")
     return primary_checkout
 
 
@@ -387,6 +386,49 @@ def test_hook_hands_on_nothing_but_a_committed_workflow_and_a_requirement_file(
     assert ran.stdout == ""
     assert not waiting.exists()  # taken, and dropped
     assert not (inbox(committed) / f"{SESSION}.delivered.json").exists()
+
+
+# A skill's SKILL.md, and whether it takes a requirement, as the hook and RepoCop both read it.
+SKILL_INPUTS: dict[str, tuple[str, bool]] = {
+    "declared": ("---\nname: implement\nmetadata:\n  input: requirement\n---\nDo it.\n", True),
+    "among other metadata, as people write it": (
+        "---\r\nname: implement\r\nmetadata:\r\n  author: me\r\n\r\n  # what it takes\r\n"
+        "    input: requirement \t\r\nlicense: MIT\r\n---\r\nDo it.\r\n",
+        True,
+    ),
+    "no front matter": ("Do it.\n", False),
+    "no metadata": ("---\nname: implement\ndescription: Do it.\n---\n", False),
+    "another kind": ("---\nmetadata:\n  input: pull-request\n---\n", False),
+    "two kinds": ("---\nmetadata:\n  input: requirement, pull-request\n---\n", False),
+    "quoted": ('---\nmetadata:\n  input: "requirement"\n---\n', False),
+    "a comment after it": ("---\nmetadata:\n  input: requirement # its path\n---\n", False),
+    "a later input in the map": (
+        "---\nmetadata:\n  input: requirement\n  input: pull-request\n---\n",
+        False,
+    ),
+    "input outside metadata": ("---\ninput: requirement\n---\n", False),
+    "under the next key": ("---\nmetadata:\n  a: b\nother:\n  input: requirement\n---\n", False),
+    "metadata on one line": ("---\nmetadata: {input: requirement}\n---\n", False),
+    "an indented metadata": ("---\nx:\n  metadata:\n    input: requirement\n---\n", False),
+    "indented with a tab": ("---\nmetadata:\n\tinput: requirement\n---\n", False),
+    "front matter that never closes": ("---\nmetadata:\n  input: requirement\n", False),
+    "after the front matter": ("---\nname: x\n---\nmetadata:\n  input: requirement\n", False),
+}
+
+
+@pytest.mark.parametrize("case", sorted(SKILL_INPUTS))
+def test_hook_and_repocop_read_alike_whether_a_skill_takes_a_requirement(
+    committed: Path, awk: Path, case: str
+) -> None:
+    skill, takes = SKILL_INPUTS[case]
+    (committed / ".claude" / "skills" / "implement" / "SKILL.md").write_text(skill, newline="")
+    run_git("commit", "-qam", "Edit the skill", cwd=committed)
+    waiting = leave_request(committed)
+    ran = record(committed, awk, payload(committed, "Stop"), mode=("deliver",))
+    assert ran.stdout.startswith('{"decision":"block"') is takes
+    assert not waiting.exists()  # taken, and handed over or dropped
+    assert (inbox(committed) / f"{SESSION}.delivered.json").exists() is takes
+    assert tasks.takes_requirement(skill) is takes
 
 
 def test_hook_hands_on_a_requirement_archived_since_under_its_latest_stamp(

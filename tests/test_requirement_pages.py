@@ -1,6 +1,7 @@
 """Requirement pages: the repository page's list, and each requirement's read-only page."""
 
 import re
+import shutil
 from pathlib import Path
 from typing import cast
 
@@ -8,8 +9,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from repocop.config import Settings
-from tests.conftest import add_requirement, run_git
+from repocop.config import PROJECT_ROOT, Settings
+from tests.conftest import add_requirement, add_skill, run_git
 
 REQ_1 = "specs/changes/todo/bulk-user-import.md"
 PAGE = "/repositories/1/requirements/bulk-user-import.md"
@@ -35,11 +36,9 @@ def hand_made(
     add_requirement(checkout(settings), name, text)
 
 
-def commit_skills(settings: Settings, *names: str) -> None:
+def commit_skills(settings: Settings, *names: str, takes_requirement: bool = True) -> None:
     for name in names:
-        folder = checkout(settings) / ".claude" / "skills" / name
-        folder.mkdir(parents=True)
-        (folder / "SKILL.md").write_text(f"# {name}\n")
+        add_skill(checkout(settings), name, takes_requirement=takes_requirement)
     run_git("add", ".claude", cwd=checkout(settings))
     run_git("commit", "-qm", "Add skills", cwd=checkout(settings))
 
@@ -182,11 +181,39 @@ def test_requirement_page_gives_the_line_that_runs_each_workflow_in_your_own_age
     client: TestClient, settings: Settings
 ) -> None:
     hand_made(settings)
-    commit_skills(settings, "implement", "review-requirement")
+    bring = "sync with it, merge its pull request, and pull the merge into the checkout."
+    none = section(client.get(PAGE).text, "your-agent")
+    assert "No skills are committed in <code>.claude/skills/</code> of sample" in none
+    commit_skills(settings, "address-pr-comments", takes_requirement=False)
+    none_take_one = section(client.get(PAGE).text, "your-agent")
+    assert (
+        "None of the skills committed in <code>.claude/skills/</code> of sample says it takes a "
+        "requirement, so there are no workflows to run on one."
+    ) in none_take_one
+    for empty in (none, none_take_one):
+        assert bring in empty
+        assert "<pre>" not in empty
+    # The template's skills, once a sync of them is merged and pulled into the checkout.
+    shutil.copytree(
+        PROJECT_ROOT / "templates" / "default-repo" / ".claude" / "skills",
+        checkout(settings) / ".claude" / "skills",
+        dirs_exist_ok=True,
+    )
+    run_git("add", ".claude", cwd=checkout(settings))
+    run_git("commit", "-qm", "Sync with the template", cwd=checkout(settings))
     html = client.get(PAGE).text
     agent = section(html, "your-agent")
     assert "a branch named <code>bulk-user-import</code>" in agent
-    lines = [f"/implement {REQ_1}", f"/review-requirement {REQ_1}"]
+    workflows = [
+        "address-review",
+        "complete-change",
+        "complete-requirement-review",
+        "implement",
+        "open-pull-request",
+        "review-branch",
+        "review-requirement",
+    ]
+    lines = [f"/{workflow} {REQ_1}" for workflow in workflows]
     assert re.findall(r"<pre><code>([^<]*)</code></pre>", agent) == lines
     assert "<form" not in html.partition("<main")[2].partition("</main>")[0]
 

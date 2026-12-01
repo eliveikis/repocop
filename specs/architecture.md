@@ -107,6 +107,7 @@ What one part relies on another for, where the two can change apart: a repositor
 | A saved review of a requirement | the template's `save-review.sh` and `requirement_reviews.py` | [requirements.md › A requirement's review](requirements.md#a-requirements-review) |
 | A change's name, its archive stamp and what it depends on | the template's skills and `backlog.sh`, and `requirements.py` and `backlog.py` | `.claude/rules/specs.md` › Changes and › Dependencies; `tests/test_backlog.py` holds `backlog.py` and `backlog.sh` to the same order |
 | A branch's requirement | whoever names a branch, and `board.py` and `sessions.py` | `.claude/rules/specs.md` › A branch's requirement |
+| Which skills take a requirement | a repository's skills, and `tasks.py` and the template's session hook | [repo-template.md › Workflows](repo-template.md#workflows); `tests/test_session_hook.py` holds the two readers to the same results |
 | The template's file kinds, its placeholder and the managed marker | `templates/default-repo/` and `bootstrap.py` | [template-sync.md › File kinds](template-sync.md#file-kinds) |
 | A review by Codex | `.reviews/review.sh` and the Codex CLI | [repo-template.md › Branch reviews](repo-template.md#branch-reviews) |
 | The database | `db.py` and the services | [Data model](#data-model) |

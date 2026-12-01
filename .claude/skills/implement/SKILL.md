@@ -2,6 +2,8 @@
 name: implement
 description: Implement a requirement end-to-end on its own branch — put itself on that branch, plan, build each piece with its check written first, verify with the repo's check command, and summarize. Use when asked to implement a change in specs/changes/todo/.
 argument-hint: "[path-to-requirement.md] [scope note]  (defaults to the branch's requirement)"
+metadata:
+  input: requirement
 ---
 <!-- managed by template -->
 

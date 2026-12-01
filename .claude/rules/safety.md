@@ -34,7 +34,7 @@ They enforce the design pillars in `specs/product.md`. A change that weakens one
 - Never merge, close or approve a pull request.
 
 ## Requests to sessions
-- A request reaches a session only on the developer's click on the requirement's page, and names only a workflow the repository has committed and the requirement's path: no free text, and a path that would change the request's meaning (a backtick, a backslash, a line break, an absolute path) is refused. The session's hook checks the same before it hands one over.
+- A request reaches a session only on the developer's click on the requirement's page, and names only a workflow the repository has committed, a skill that declares it takes a requirement, and the requirement's path: no free text, and a path that would change the request's meaning (a backtick, a backslash, a line break, an absolute path) is refused. The session's hook checks the same before it hands one over.
 - One request waits for a session at a time, taken once, by renaming it, so it is delivered once and only to the session it names.
 - Send to a session's socket only when it is this user's, a socket, named after the session's recorded process, in a folder no one else can write, and always with the session's id, so no other session takes it.
 

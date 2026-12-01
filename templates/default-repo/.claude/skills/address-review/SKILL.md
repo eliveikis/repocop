@@ -2,6 +2,8 @@
 name: address-review
 description: Address a review of the current branch's changes — check each finding against the work, fix what should be fixed, and report the rest with reasons. Use when given a reviewer's findings, as text or as a file, and asked to address, fix or respond to them.
 argument-hint: "[requirement path] [the review's text, or the path of a file that holds it]  (defaults to the branch's latest saved review)"
+metadata:
+  input: requirement
 ---
 <!-- managed by template -->
 
