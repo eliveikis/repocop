@@ -403,13 +403,15 @@ def test_a_history_says_when_the_default_branchs_hook_doesnt_keep_it_yet(
     assert lasts not in history_section(client.get(PAGE).text)
 
 
-def test_asking_a_session_fetched_again_makes_only_the_git_calls_its_workflows_need(
+def test_a_requirement_page_and_its_asks_check_the_checkout_once_each_load(
     client: TestClient, skilled: Path, git_calls: Callable[[], list[list[str]]]
 ) -> None:
     record(skilled, {"event": "turn-finished", "branch": "bulk-import"})
+    checks = [["rev-parse", "--show-toplevel"], ["remote", "get-url"]]  # that it's the checkout
     client.get(PAGE)
+    assert [call[:2] for call in git_calls() if call[:2] in checks] == checks
     before = len(git_calls())
     assert ask_section(client.get(f"{PAGE}/asks").text)
-    checks = (["rev-parse", "--show-toplevel"], ["remote", "get-url"])  # that it's the checkout
-    beyond = [call for call in git_calls()[before:] if call[:2] not in checks]
-    assert len(beyond) == 2  # the committed skills, listed, then read once
+    fetched = [call[:2] for call in git_calls()[before:]]
+    assert [call for call in fetched if call in checks] == checks
+    assert len(fetched) == 4  # the check, then the committed skills, listed, then read once

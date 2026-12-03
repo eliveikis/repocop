@@ -11,7 +11,10 @@ import logging
 import re
 import sqlite3
 import threading
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -28,6 +31,8 @@ NAME_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
 _REGISTER_LOCK = threading.Lock()
 logger = logging.getLogger(__name__)
 FETCHES_AT_ONCE = 8  # how many repositories fetch side by side
+# Within `checkouts_read_once`, what git said of each folder: its checkout's `origin`, by path.
+_ORIGINS: ContextVar[dict[Path, str | None] | None] = ContextVar("origins", default=None)
 
 
 class RepositoryError(RepoCopError):
@@ -377,15 +382,40 @@ def checkout_present(repository: Repository, settings: Settings) -> bool:
     return _present_origin(repository, settings) is not None
 
 
+@contextmanager
+def checkouts_read_once() -> Iterator[None]:
+    """Within it, git is asked once of each folder whether it is a checkout and what its `origin`
+    is, and its answer is reused, while whether the folder is a real one in `repos_root` is looked
+    at each time. Use it only over work that changes no checkout, such as work that only reads.
+    Outside it, as in a thread started without its context, git is asked each time."""
+    token = _ORIGINS.set({})
+    try:
+        yield
+    finally:
+        _ORIGINS.reset(token)
+
+
 def _present_origin(repository: Repository, settings: Settings) -> str | None:
     """The checkout's `origin` when the recorded path is a real folder in `repos_root` holding a
     checkout of this remote, else None."""
     path = repository.primary_path
-    if path.is_symlink() or not _is_child(settings.repos_root, path) or not git.is_checkout(path):
+    if path.is_symlink() or not _is_child(settings.repos_root, path):
         return None
-    origin = git.remote_url(path)
+    origin = _origin_of(path)
     identity = git.remote_identity(repository.remote_url)
     return origin if origin is not None and git.remote_identity(origin) == identity else None
+
+
+def _origin_of(path: Path) -> str | None:
+    """The `origin` of the checkout whose top is `path`, or None when it isn't one or has none:
+    asked of git once within `checkouts_read_once`."""
+    asked = _ORIGINS.get()
+    if asked is not None and path in asked:
+        return asked[path]
+    origin = git.remote_url(path) if git.is_checkout(path) else None
+    if asked is not None:
+        asked[path] = origin
+    return origin
 
 
 def _origin_of_checkout(settings: Settings, name: str) -> str:
