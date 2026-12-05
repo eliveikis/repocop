@@ -382,8 +382,12 @@ def test_a_sync_squash_merged_on_origin_no_longer_waits(
             settings.template_dir, repo.primary_path, "main", "sample"
         ).missing
     ]
-    run_git("restore", f"--source={task.branch}", "--", *picked, cwd=repo.primary_path)
-    commit_everything(repo.primary_path, "Squashed sync")  # the same files, another commit
+    (repo.primary_path / "CLAUDE.md").write_text("# Ours\n")  # another pull request wrote it
+    commit_everything(repo.primary_path, "Write our own CLAUDE.md")
+    assert template_sync.waiting(conn, settings, repo) == task  # its other files are still due
+    rest = [path for path in picked if path != "CLAUDE.md"]
+    run_git("restore", f"--source={task.branch}", "--", *rest, cwd=repo.primary_path)
+    commit_everything(repo.primary_path, "Squashed sync")  # merged over our own CLAUDE.md
     assert template_sync.waiting(conn, settings, repo) is None
 
 

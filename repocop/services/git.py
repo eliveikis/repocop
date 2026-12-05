@@ -318,9 +318,9 @@ def has_changes(path: Path, file: str) -> bool:
     return bool(_run(["status", "--porcelain", "--untracked-files=all", "--", file], cwd=path))
 
 
-def files_changed_since(path: Path, base: str) -> list[str]:
-    """Paths whose committed content differs between `base` and HEAD, sorted."""
-    listing = _run(["diff", "--name-only", "-z", base, "HEAD", "--"], cwd=path, strip=False)
+def files_changed_since(path: Path, base: str, head: str = "HEAD") -> list[str]:
+    """Paths whose committed content differs between `base` and `head`, sorted."""
+    listing = _run(["diff", "--name-only", "-z", base, head, "--"], cwd=path, strip=False)
     return sorted(file for file in listing.split("\0") if file)
 
 

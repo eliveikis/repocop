@@ -36,18 +36,19 @@ class SyncState(StrEnum):
 
     WAITING = "waiting"  # to reach origin, and no other sync starts meanwhile
     ON_ORIGIN = "on origin"  # its files are on the default branch there
-    NOT_ON_ORIGIN = "not on origin"  # and it no longer waits: a newer sync or template replaced it
+    NOT_ON_ORIGIN = "not on origin"  # and it no longer waits: other work replaced some of it
     REMOVED = "removed"  # its worktree is gone
 
 
 def waiting(conn: sqlite3.Connection, settings: Settings, repository: Repository) -> Task | None:
     """The repository's sync that is done but not yet on `origin`: its newest completed sync,
-    while that sync's worktree is there and its branch is up to date on a template file that the
-    default branch on `origin` isn't, or has deleted a file the template retired that the default
-    branch still has. None otherwise.
+    while that sync's worktree is there and it changed a file that the default branch on
+    `origin` still has as the sync found it, and its branch has that file as the template does,
+    or has deleted it as one the template retired. None otherwise.
 
     It is judged by the files, so a sync merged any way, a squash included, stops waiting once
-    the merge is fetched, and so does a sync the template has since moved past.
+    the merge is fetched, even when other work has since changed a file it brought; and so does
+    a sync the template has since moved past.
     """
     newest = next(
         (
@@ -57,7 +58,7 @@ def waiting(conn: sqlite3.Connection, settings: Settings, repository: Repository
         ),
         None,
     )
-    if newest is None or newest.branch is None:
+    if newest is None or newest.branch is None or newest.base_commit is None:
         return None
     worktree = tasks.worktree(conn, settings, newest)
     if worktree is None:
@@ -68,18 +69,21 @@ def waiting(conn: sqlite3.Connection, settings: Settings, repository: Repository
         on_branch = bootstrap.sync_plan(
             settings.template_dir, checkout, newest.branch, repository.name
         )
-        lacking = {file.path for file in on_origin.files if not file.up_to_date}
-        if any(file.up_to_date and file.path in lacking for file in on_branch.files):
-            return newest
-        # A retired file the branch lacks is this sync's deletion only if the sync changed it:
-        # one that reached origin after the sync started was never on its branch.
-        gone = {file.path for file in on_origin.retired} - {file.path for file in on_branch.files}
-        if not gone or newest.base_commit is None:
-            return None
-        deleted = gone.intersection(git.files_changed_since(worktree, newest.base_commit))
+        # A file is still this sync's to deliver only while origin has it as the sync found it:
+        # once origin changed it, the sync landed there, or other work replaced its version.
+        due = set(git.files_changed_since(worktree, newest.base_commit)) - set(
+            git.files_changed_since(
+                worktree, newest.base_commit, repositories.origin_default(repository)
+            )
+        )
     except RepoCopError:
         return None
-    return newest if deleted else None
+    lacking = {file.path for file in on_origin.files if not file.up_to_date}
+    brought = {file.path for file in on_branch.files if file.up_to_date}
+    # A retired file the branch lacks is gone from it: its deletion is due only if the sync made
+    # it, so a file that reached origin after the sync started isn't.
+    gone = {file.path for file in on_origin.retired} - {file.path for file in on_branch.files}
+    return newest if due & ((lacking & brought) | gone) else None
 
 
 def states(
