@@ -26,7 +26,11 @@ Work on the requirement's branch, named by the requirement's name (`.claude/rule
 2. Else **its existing branch**, named exactly the requirement's name, here (`git rev-parse --verify --quiet refs/heads/<name>`) or on `origin` as last fetched (`git rev-parse --verify --quiet refs/remotes/origin/<name>`). When another worktree has it checked out (`git worktree list --porcelain`), stop, name that worktree, and change nothing. Else switch to it: `git switch <name>`.
 3. Else **a new branch** by that name, made off the current branch: `git switch -c <name>`.
 
-Never work on the repository's default branch (`git rev-parse --abbrev-ref origin/HEAD` names it as `origin/<branch>`): if the branch picked is that one, stop and change nothing. If a switch is refused, report git's reason and stop.
+Never work on the repository's default branch (`git rev-parse --abbrev-ref origin/HEAD` names it as `origin/<branch>`): if the branch picked is that one, stop and change nothing.
+
+Never start before the work the requirement builds on is on the branch picked: each name in its `depends-on` (`.claude/rules/specs.md` › Dependencies) must match a change archived on that branch. List those with `git ls-tree --name-only <ref> -- specs/changes/archive/`, where `<ref>` is `HEAD` in 1 and 3, and in 2 `refs/heads/<name>`, or `refs/remotes/origin/<name>` when only `origin` has it. If any doesn't match, stop, change nothing, and name each one and the branch that lacks it.
+
+Make both checks before you switch or make a branch. If a switch is refused, report git's reason and stop.
 
 ## Process
 
