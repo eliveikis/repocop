@@ -24,7 +24,7 @@ Run this on the change's own branch once its work is done, so the fold-in and th
 
 ## Process
 
-1. **Read.** Read the change in full, then `specs/index.md` and the root design files and area specs it lists. See what was already folded in while the change was being built: `git diff $(git merge-base main HEAD) -- specs/` (use the repo's default branch if it isn't `main`).
+1. **Read.** Read the change in full. Use `specs/index.md` to find the root design files and area specs it affects, and read the sections it bears on. See what was already folded in while the change was being built: `git diff $(git merge-base main HEAD) -- specs/` (use the repo's default branch if it isn't `main`).
 2. **Find the remainder.** List what the change's Requirement and acceptance criteria establish that the specs don't say yet, and what the specs say that the change made wrong. This list is usually short, because decisions should have been recorded as they were made.
 3. **Fold in sparingly.** Only what the Requirement and its criteria establish goes into the specs, at the level `.claude/rules/specs.md` › What a spec says sets, and nothing from the change's Implementation Notes: the mechanism they settle is the work's own, stated in its docs and checks.
    - **Where it goes.** A feature's behaviour goes in the area spec it belongs to, never in `specs/architecture.md`. When it fits none, step 4 comes first.

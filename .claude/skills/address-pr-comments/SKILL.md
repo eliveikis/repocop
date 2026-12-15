@@ -18,7 +18,7 @@ Requires the `gh` CLI, authenticated. If it's missing, stop and say so.
    Act on every finding, wherever it appears: unresolved threads, points made only in review summaries (reviewers often list findings there that they didn't post as threads), and conversation comments. For outdated threads, check whether the point still applies to the current code.
 2. **Confirm the branch.** The current branch must equal the `Branch:` the script printed. If it doesn't, stop.
 3. **Triage.** Build a table: finding (thread, summary, or conversation) → classification (`fix`, `question`, `disagree`, `out-of-scope`) → planned action. Group related comments.
-4. **Fix.** Make the minimal change per `fix` item and add or adjust tests where behaviour changes. Follow `CLAUDE.md` and `.claude/rules/`.
+4. **Fix.** Make the minimal change per `fix` item and add or adjust tests where behaviour changes. Follow `CLAUDE.md` and the rules in `.claude/rules/` that apply.
 5. **Verify.** Run the check command documented in `CLAUDE.md` (e.g. `make check`), if the repo has one, until it's green.
 6. **Self-review.** Before committing, read the whole diff (`git diff HEAD`, and any new files) against `.claude/rules/principles.md` and the rules whose `paths` cover the files it touches. Tests can't catch most of what they say. Fix what breaks them, re-run the check command if you change anything, and say in the report what you checked and fixed.
 7. **Commit** the fixes as one commit, as `.claude/rules/commits.md` says, with a body that names the comments it addresses.

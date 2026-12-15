@@ -16,7 +16,7 @@ This review is **read-only**. Do not edit the requirement or any code. Produce f
 
 ## Steps
 
-1. Read the requirement in full, then read `CLAUDE.md`, `specs/index.md` and the authoritative specs it lists (`specs/*.md`), and any spec the requirement references. Skim the parts of the repo it touches so your findings are grounded in what's really there, not a hypothetical version.
+1. Read the requirement in full, then `CLAUDE.md` and the rules in `.claude/rules/` that apply to its subject. Use `specs/index.md` to find the authoritative specs it touches, and read the sections it bears on, and any spec the requirement references. Skim the parts of the repo it touches so your findings are grounded in what's really there, not a hypothetical version.
 2. Evaluate it against the checklist below.
 3. Report back in the output format.
 4. Save the review: pass it, exactly as you reported it, on standard input to `.claude/skills/review-requirement/save-review.sh`, with the requirement's path from the checkout's top, the summary's verdict (`yes`, `yes-with-assumptions` or `no`) and how many blocking questions it asks:
