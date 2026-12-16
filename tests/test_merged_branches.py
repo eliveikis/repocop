@@ -301,7 +301,7 @@ def test_removing_refuses_each_branch_whose_work_would_be_lost_and_removes_the_r
     assert said["waiting"].startswith("refused") and "session s3" in said["waiting"]
     assert said["primary-work"].startswith("refused") and "primary checkout" in said["primary-work"]
     assert said["moved"].startswith("refused") and "isn&#39;t merged now" in said["moved"]
-    assert said["broken"].startswith("refused") and "not a git repository" in said["broken"]
+    assert said["broken"].startswith("refused") and "worktree can&#39;t be read" in said["broken"]
     assert said["raced"].startswith("refused") and "committed to" in said["raced"]
     assert said["nesting"].startswith("refused") and f"another worktree, {inner}" in said["nesting"]
     assert said["never"].startswith("refused") and "isn&#39;t merged now" in said["never"]

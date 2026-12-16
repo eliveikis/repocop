@@ -1,13 +1,8 @@
----
-depends-on:
-  - spec-structure
----
-
 ## Requirement
 
 A developer can run one tool on any repository's specs that audits them against the structure the repository sets, and gardens them one spec at a time, so the design stays readable, free of duplication and true to what is built as it grows, without a big cleanup every few months.
 
-The structure in `spec-structure` guides new text. It doesn't find what is already wrong: rules repeated across specs, specs that contradict each other, text at the wrong level, and rules the code no longer keeps. Agents write fast and see only part of the specs, so this builds up quicker than anyone notices by reading. The same need comes up in every repository the template manages.
+The structure in helix's `spec-structure` guides new text. It doesn't find what is already wrong: rules repeated across specs, specs that contradict each other, text at the wrong level, and rules the code no longer keeps. Agents write fast and see only part of the specs, so this builds up quicker than anyone notices by reading. The same need comes up in every repository the template manages.
 
 ## Acceptance Criteria
 
